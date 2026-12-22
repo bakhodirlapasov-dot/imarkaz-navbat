@@ -74,6 +74,11 @@ label{display:block;font-weight:650;font-size:14px;margin:16px 0 7px}
 .dock{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);}
 .dock .in{max-width:520px;margin:0 auto;display:flex;gap:8px}.dock .btn{margin:0}
 .tg .dock{display:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1;min-width:80px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:11px 8px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
+.seg button.on{border-color:var(--blue);background:var(--blue2);color:var(--blue)}
+.res{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}.res:first-child{border-top:0}
+.pill{display:inline-block;font-size:12px;font-weight:650;padding:2px 8px;border-radius:999px;background:var(--blue2);color:var(--blue)}.pill.ok{background:#e7f6ec;color:#0a7a3b}.dark .pill.ok{background:#16351f;color:#7ee2a3}
+.lnk{color:var(--blue);font-weight:650;cursor:pointer;font-size:14px}
 .foot{text-align:center;font-size:13px;color:var(--muted);margin-top:18px}
 .foot a{color:var(--blue);text-decoration:none}
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#101828;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;z-index:9;max-width:90%}
@@ -122,6 +127,8 @@ label{display:block;font-weight:650;font-size:14px;margin:16px 0 7px}
       </ol>
     </div>
 
+    <div id="payEntry" class="card hidden"><p class="sec-h">Predoplata kiritish</p><div class="muted">Mijoz predoplata qilganda shu yerdan kiriting: joy darhol unga o'tadi va amoCRM'da bitim predoplata bosqichiga suriladi.</div><button class="btn" id="payOpen">Predoplata kiritish</button></div>
+
     <div id="staffList" class="card hidden"><p class="sec-h">Mening mijozlarim</p><div id="staffRows" class="muted">Yuklanmoqda...</div></div>
 
     <div class="card">
@@ -144,6 +151,38 @@ label{display:block;font-weight:650;font-size:14px;margin:16px 0 7px}
       <div id="refBox"><label for="ref">Kim tavsiya qildi? <span class="muted">(ixtiyoriy)</span></label><input class="inp" id="ref" maxlength="40" placeholder="Masalan: do'stim Sardor"></div>
       <div class="err" id="err"></div>
       <div class="priv">Boshqa odamlar sizning ismingiz va raqamingizni ko'rmaydi. Ro'yxatda faqat band qilingan joylar soni ko'rinadi.</div>
+    </div>
+  </section>
+
+  <!-- 2b. Predoplata (xodim) -->
+  <section id="pay" class="hidden">
+    <h1 style="font-size:30px">Predoplata kiritish</h1>
+    <div class="card">
+      <p class="sec-h">Mijoz</p>
+      <div id="paySel" class="hidden"></div>
+      <div id="payFind">
+        <input class="inp" id="payQ" placeholder="Ism yoki telefon raqami" autocomplete="off" style="margin-top:6px">
+        <div id="payRes" class="muted" style="margin-top:6px"></div>
+        <div style="margin-top:10px"><span class="lnk" id="payNewBtn">Ro'yxatda yo'q: yangi mijozni kiritish</span></div>
+      </div>
+      <div id="payNew" class="hidden">
+        <label for="payIsm">Ism familiya</label>
+        <input class="inp" id="payIsm" maxlength="60" placeholder="Masalan: Aziz Karimov">
+        <label for="payTel">Telefon raqam</label>
+        <div class="tel"><span>+998</span><input class="inp" id="payTel" type="tel" inputmode="tel" maxlength="16" placeholder="90 123 45 67"></div>
+        <div style="margin-top:10px"><span class="lnk" id="payBackFind">Ro'yxatdan qidirish</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <label style="margin-top:0">Guruh</label>
+      <div id="payOpts"></div>
+      <label for="paySum">Predoplata summasi</label>
+      <input class="inp" id="paySum" inputmode="decimal" maxlength="16" placeholder="Masalan: 500 000" autocomplete="off">
+      <label>Valyuta</label>
+      <div class="seg" id="payVal"><button data-v="som">so'm</button><button data-v="dollar">dollar</button></div>
+      <label>To'lov usuli</label>
+      <div class="seg" id="payUsul"><button data-v="naqd">Naqd</button><button data-v="karta">Karta</button><button data-v="otkazma">O'tkazma</button></div>
+      <div class="err" id="payErr"></div>
     </div>
   </section>
 
@@ -174,6 +213,7 @@ if (REF) REF = REF.charAt(0).toUpperCase() + REF.slice(1);
 var SRC = inTg ? 'telegram' : (qs.get('src') || 'havola');
 
 var state = null, screen = 'home', chosen = '', active = '', STAFF = '', sending = false, timer = null;
+var GROUPS_ALL = [], pay = { mijoz: null, yangi: false, guruh: '', valyuta: 'som', usul: '' }, qTimer = null, doneKind = '';
 function el(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function haptic(t){ try { if (inTg && tg.HapticFeedback) { t === 'ok' || t === 'error' ? tg.HapticFeedback.notificationOccurred(t === 'ok' ? 'success' : 'error') : tg.HapticFeedback.selectionChanged(); } } catch(e){} }
@@ -218,7 +258,7 @@ el('dock2').onclick = function(){ if (secCb) secCb(); };
 
 function go(s){
   screen = s;
-  ['home', 'form', 'done'].forEach(function(x){ el(x).classList.toggle('hidden', x !== s); });
+  ['home', 'form', 'pay', 'done'].forEach(function(x){ el(x).classList.toggle('hidden', x !== s); });
   window.scrollTo(0, 0);
   refreshButtons();
 }
@@ -226,8 +266,13 @@ function refreshButtons(){
   var codes = loadCodes();
   if (screen === 'home') {
     var full = state && state.qolgan <= 0;
-    setButtons({ text: STAFF ? 'Mijozni yozish' : (full ? "Zaxira ro'yxatga yozilish" : 'Joy band qilish'), fn: function(){ haptic(); go('form'); } },
-      codes.length && !STAFF ? { text: 'Mening navbatim', fn: function(){ showMine(codes[codes.length - 1]); } } : null);
+    setButtons({ text: STAFF ? 'Mijozni yozish' : (full ? "Zaxira ro'yxatga yozilish" : 'Joy band qilish'), fn: function(){ haptic(); doneKind = ''; go('form'); } },
+      STAFF ? { text: 'Predoplata', fn: function(){ openPay(null); } } :
+      (codes.length ? { text: 'Mening navbatim', fn: function(){ showMine(codes[codes.length - 1]); } } : null));
+  } else if (screen === 'pay') {
+    setButtons({ text: sending ? 'Saqlanmoqda...' : 'Predoplatani saqlash', fn: sendPay, busy: sending }, null);
+  } else if (screen === 'done' && doneKind === 'pay') {
+    setButtons({ text: 'Yana predoplata kiritish', fn: function(){ openPay(null); } }, { text: 'Bosh sahifa', fn: function(){ go('home'); } });
   } else if (screen === 'form') {
     setButtons({ text: sending ? 'Yuborilmoqda...' : (STAFF ? 'Mijozni bron qilish' : 'Tasdiqlash'), fn: send, busy: sending }, null);
   } else {
@@ -327,7 +372,7 @@ function send(){
       el('doneBox').innerHTML = '<h1 style="font-size:30px">Mijoz yozildi</h1><div class="card mine"><div class="place" style="font-size:34px">' + esc(m.joy ? m.joy + '-o\'rin' : m.navbat + '-navbatda') + '</div><div class="muted">' + esc(m.joy ? 'predoplata qilgan' : (m.guruhQolgan ? 'guruhda ' + m.guruhQolgan + ' ta bo\'sh joy qoldi' : 'guruh to\'lgan, zaxirada')) + '</div><div class="muted">' + esc(m.guruh || '') + ' · kod <span class="code">' + esc(r.yangiKod) + '</span>' + (r.takror ? ' · bu mijoz avval yozilgan' : '') + '</div>' +
         (r.mijozHavola ? '<div class="note">Mijozga shu havolani yuboring, u o\'z navbatini ko\'rib turadi:<div class="link" id="cl">' + esc(r.mijozHavola) + '</div></div><button class="btn ghost" id="copyBtn">Havolani nusxalash</button>' : '') + '</div>';
       var cb = el('copyBtn'); if (cb) cb.onclick = function(){ (navigator.clipboard ? navigator.clipboard.writeText(r.mijozHavola) : Promise.reject()).then(function(){ toast('Nusxalandi'); }).catch(function(){ toast('Havolani bosib turib nusxalang'); }); };
-      render(r); go('done'); loadStaffList();
+      doneKind = 'band'; render(r); go('done'); loadStaffList();
     } else {
       addCode(r.yangiKod); go('done'); render(r);
       if (r.takror) toast('Siz bu guruhga avval yozilgansiz');
@@ -340,16 +385,18 @@ function loadStaffList(){
   apiGet({ a: 'royxat', auth: AUTH }).then(function(r){
     if (!r || r.xato) return;
     el('staffList').classList.remove('hidden');
-    el('staffRows').innerHTML = r.royxat.length ? r.royxat.slice(0, 20).map(function(x){
-      return '<div class="row"><div><b>' + esc(x.ism) + '</b><div class="muted">' + esc(x.guruh) + '</div></div><div style="text-align:right">' + esc(x.holat === 'Bekor qilindi' ? 'bekor' : (x.joy ? x.joy + '-o\'rin' : 'navbat ' + x.navbat)) + '<div class="muted">' + esc(x.holat) + '</div></div></div>';
+    el('staffRows').innerHTML = r.royxat.length ? r.royxat.slice(0, 20).map(function(x, i){
+      return '<div class="res" data-i="' + i + '">' + clientRowHtml(x) + '</div>';
     }).join('') : 'Hali mijoz yozmadingiz.';
+    bindRows(el('staffRows'), r.royxat);
   }).catch(function(){});
 }
 function checkStaff(){
   if (!AUTH) return;
   apiGet({ a: 'xodim', auth: AUTH }).then(function(r){
     if (r && r.ism) {
-      STAFF = r.ism;
+      STAFF = r.ism; GROUPS_ALL = r.guruhlar || [];
+      el('payEntry').classList.remove('hidden');
       el('staffName').textContent = r.ism; el('staffBox').classList.remove('hidden');
       el('refBox').classList.add('hidden');
       el('formTitle').textContent = 'Mijozni yozish';
@@ -359,6 +406,103 @@ function checkStaff(){
       renderMine(); refreshButtons(); loadStaffList();
     }
   }).catch(function(){});
+}
+
+/* ---- Predoplata (xodim) ---- */
+var VAL_NOM = { som: "so'm", dollar: 'dollar' }, USUL_NOM = { naqd: 'Naqd', karta: 'Karta', otkazma: "O'tkazma" };
+function fmtSum(n){ var p = String(n).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : ''); }
+function payText(x){ return x.summa ? fmtSum(x.summa) + ' ' + x.valyuta + (x.usul ? ', ' + x.usul.toLowerCase() : '') : ''; }
+function clientRowHtml(x){
+  var paid = x.holat === "To'lov qildi", st = x.holat === 'Bekor qilindi' ? 'bekor' : (paid ? x.joy + '-o\'rin' : 'navbat ' + x.navbat);
+  return '<div><b>' + esc(x.ism) + '</b><div class="muted">' + esc(fmtTel(x.tel)) + ' · ' + esc(x.guruh) + '</div>' + (paid && x.summa ? '<div class="muted">' + esc(payText(x)) + '</div>' : '') + '</div>' +
+    '<div style="text-align:right;white-space:nowrap"><span class="pill' + (paid ? ' ok' : '') + '">' + esc(st) + '</span><div class="lnk" style="margin-top:4px">' + (paid ? 'Tahrirlash' : 'Predoplata') + '</div></div>';
+}
+function bindRows(box, list){
+  Array.prototype.forEach.call(box.querySelectorAll('.res'), function(n){ n.onclick = function(){ haptic(); openPay(list[+n.getAttribute('data-i')]); }; });
+}
+function payGroups(){ var g = GROUPS_ALL.slice(); ((state && state.guruhlar) || []).forEach(function(x){ if (g.indexOf(x.nomi) < 0) g.push(x.nomi); }); return g; }
+function renderPayOpts(){
+  var tm = function(n){ var m = /(\d{1,2}):(\d{2})/.exec(n || ''); return m ? (+m[1]) * 60 + (+m[2]) : 9999; };
+  var info = {}; ((state && state.guruhlar) || []).forEach(function(x){ info[x.nomi] = x; });
+  el('payOpts').innerHTML = payGroups().sort(function(a, b){ return tm(a) - tm(b); }).map(function(n){
+    var g = info[n], left = g ? Math.max(0, g.cap - g.band) : null;
+    return '<div class="opt' + (pay.guruh === n ? ' sel' : '') + '" data-g="' + esc(n) + '"><div class="l"><span class="r"></span><div class="gname">' + esc(n) + '</div></div><div class="' + (left === 0 ? 'full' : 'left') + '">' + (left === null ? '' : (left ? left + ' ta joy' : "to'lgan")) + '</div></div>';
+  }).join('');
+  Array.prototype.forEach.call(el('payOpts').querySelectorAll('.opt'), function(o){ o.onclick = function(){ pay.guruh = o.getAttribute('data-g'); haptic(); renderPayOpts(); }; });
+}
+function renderSeg(id, key){
+  Array.prototype.forEach.call(el(id).querySelectorAll('button'), function(b){
+    b.classList.toggle('on', pay[key] === b.getAttribute('data-v'));
+    b.onclick = function(){ pay[key] = b.getAttribute('data-v'); haptic(); renderSeg(id, key); };
+  });
+}
+function renderPaySel(){
+  var m = pay.mijoz;
+  el('paySel').classList.toggle('hidden', !m); el('payFind').classList.toggle('hidden', !!m || pay.yangi); el('payNew').classList.toggle('hidden', !pay.yangi || !!m);
+  if (m) {
+    el('paySel').innerHTML = '<div class="res" style="cursor:default">' + '<div><b>' + esc(m.ism) + '</b><div class="muted">' + esc(fmtTel(m.tel)) + ' · ' + esc(m.guruh) + '</div>' +
+      (m.summa ? '<div class="muted">Hozir: ' + esc(payText(m)) + '</div>' : '') + '</div><span class="lnk" id="payChange">Boshqa mijoz</span></div>';
+    el('payChange').onclick = function(){ pay.mijoz = null; renderPaySel(); el('payQ').focus(); };
+  }
+}
+function openPay(m){
+  pay = { mijoz: m || null, yangi: false, guruh: m ? m.guruh : '', valyuta: (m && m.valyuta === 'dollar') ? 'dollar' : 'som', usul: '' };
+  if (m && m.usul) { for (var k in USUL_NOM) if (USUL_NOM[k] === m.usul) pay.usul = k; }
+  el('paySum').value = m && m.summa ? fmtSum(m.summa) : '';
+  el('payQ').value = ''; el('payRes').innerHTML = ''; el('payErr').textContent = ''; el('payIsm').value = ''; el('payTel').value = '';
+  doneKind = ''; renderPaySel(); renderPayOpts(); renderSeg('payVal', 'valyuta'); renderSeg('payUsul', 'usul');
+  go('pay');
+}
+function searchClients(){
+  var q = el('payQ').value.trim();
+  if (q.replace(/\D/g, '').length < 4 && q.length < 2) { el('payRes').innerHTML = ''; return; }
+  el('payRes').textContent = 'Qidirilmoqda...';
+  apiGet({ a: 'qidir', auth: AUTH, q: q }).then(function(r){
+    if (q !== el('payQ').value.trim()) return;
+    if (!r || r.xato) { el('payRes').textContent = (r && r.xato) || 'Xatolik.'; return; }
+    el('payRes').innerHTML = r.natija.length ? r.natija.map(function(x, i){ return '<div class="res" data-i="' + i + '">' + clientRowHtml(x) + '</div>'; }).join('') : 'Topilmadi. Pastdagi "yangi mijoz" orqali kiriting.';
+    bindRows(el('payRes'), r.natija);
+  }).catch(function(){ el('payRes').textContent = 'Internet aloqasini tekshiring.'; });
+}
+el('payQ').addEventListener('input', function(){ clearTimeout(qTimer); qTimer = setTimeout(searchClients, 350); });
+el('payNewBtn').onclick = function(){ pay.yangi = true; renderPaySel(); el('payIsm').value = el('payQ').value.replace(/[\d+()\-]/g, '').trim(); el('payIsm').focus(); };
+el('payBackFind').onclick = function(){ pay.yangi = false; renderPaySel(); };
+el('payOpen').onclick = function(){ haptic(); openPay(null); };
+el('paySum').addEventListener('input', function(){
+  var v = this.value.replace(/[^\d.,]/g, '').replace(',', '.'), p = v.split('.');
+  this.value = p[0].replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p.length > 1 ? ',' + p[1].slice(0, 2) : '');
+});
+el('payTel').addEventListener('input', function(){
+  var d = this.value.replace(/\D/g, ''); if (d.indexOf('998') === 0 && d.length > 9) d = d.slice(3); d = d.slice(0, 9);
+  this.value = [d.slice(0,2), d.slice(2,5), d.slice(5,7), d.slice(7,9)].filter(Boolean).join(' ');
+});
+function sendPay(){
+  if (sending) return;
+  var e = el('payErr'); e.textContent = '';
+  var f = { auth: AUTH, guruh: pay.guruh, summa: el('paySum').value.replace(/\s/g, '').replace(',', '.'), valyuta: pay.valyuta, usul: pay.usul };
+  if (pay.mijoz) f.kod = pay.mijoz.kod;
+  else if (pay.yangi) {
+    f.ism = el('payIsm').value.trim(); f.tel = '998' + el('payTel').value.replace(/\D/g, '');
+    if (f.ism.length < 2) { e.textContent = 'Mijozning ism familiyasini yozing.'; haptic('error'); return; }
+    if (f.tel.length !== 12) { e.textContent = 'Telefon raqamini to\'liq yozing.'; haptic('error'); return; }
+  } else { e.textContent = 'Mijozni qidirib tanlang yoki yangi mijozni kiriting.'; haptic('error'); return; }
+  if (!f.guruh) { e.textContent = 'Guruhni tanlang.'; haptic('error'); return; }
+  if (!(parseFloat(f.summa) > 0)) { e.textContent = 'Predoplata summasini yozing.'; haptic('error'); el('paySum').focus(); return; }
+  if (!f.usul) { e.textContent = "To'lov usulini tanlang."; haptic('error'); return; }
+  sending = true; refreshButtons();
+  apiPost({ a: 'tolov', form: f }).then(function(r){
+    sending = false;
+    if (!r || r.xato) { e.textContent = (r && r.xato) || 'Xatolik yuz berdi.'; haptic('error'); refreshButtons(); return; }
+    haptic('ok');
+    var m = r.mijoz || {};
+    el('doneBox').innerHTML = '<h1 style="font-size:30px">Predoplata saqlandi</h1><div class="card mine"><div class="place" style="font-size:34px">' + esc(m.joy + '-o\'rin') + '</div>' +
+      '<div class="muted">' + esc(m.ism) + ' · ' + esc(m.guruh) + '</div><div class="muted">' + esc(payText(m)) + ' · kiritdi ' + esc(m.kiritdi) + '</div>' +
+      (r.ogohlantirish ? '<div class="note warn">' + esc(r.ogohlantirish) + '</div>' : '') +
+      (r.amo === false ? '<div class="note warn">amoCRM hozir javob bermadi. Bitim 5 daqiqa ichida o\'zi yangilanadi.</div>' : (r.amo ? '<div class="note">amoCRM\'da bitim predoplata bosqichiga o\'tdi.</div>' : '')) +
+      (r.mijozHavola ? '<div class="note">Mijozga shu havolani yuborsangiz, u joyi tasdiqlanganini ko\'radi:<div class="link">' + esc(r.mijozHavola) + '</div></div><button class="btn ghost" id="copyBtn">Havolani nusxalash</button>' : '') + '</div>';
+    var cb = el('copyBtn'); if (cb) cb.onclick = function(){ (navigator.clipboard ? navigator.clipboard.writeText(r.mijozHavola) : Promise.reject()).then(function(){ toast('Nusxalandi'); }).catch(function(){ toast('Havolani bosib turib nusxalang'); }); };
+    doneKind = 'pay'; el('staffRes').innerHTML = ''; render(r); go('done'); loadStaffList();
+  }).catch(function(){ sending = false; e.textContent = 'Internet aloqasini tekshirib, qayta urinib ko\'ring.'; haptic('error'); refreshButtons(); });
 }
 
 /* ---- Boshlash ---- */
@@ -383,7 +527,7 @@ refresh();
 checkStaff();
 timer = setInterval(function(){ if (!document.hidden) refresh(); }, 20000);
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) refresh(); });
-window.__app = { render: render, go: go, send: send, state: function(){ return state; } };
+window.__app = { render: render, go: go, send: send, sendPay: sendPay, openPay: openPay, state: function(){ return state; } };
 })();
 </script>
 </body>
