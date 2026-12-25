@@ -96,6 +96,8 @@ label{display:block;font-weight:650;font-size:14px;margin:16px 0 7px}
     <h1>Telefon ta'mirlashni<br><em id="startDay">11-yanvardan</em> o'rganing</h1>
     <p class="lead">Yanvar guruhlarida joylar soni cheklangan va joy predoplata qilganlarga beriladi. Navbatga hozir yoziling: nechinchi o'rindaligingiz, nechta joy qolgani va qachon qo'ng'iroq qilishimiz shu yerda ko'rinib turadi.</p>
 
+    <div class="note warn hidden" id="aksiya"></div>
+
     <div id="mineHome"></div>
 
     <div class="card">
@@ -293,6 +295,7 @@ function render(s){
   el('jami').textContent = s.jami + ' ta joydan ' + s.band + ' tasi predoplata bilan band' + (nav ? ', ' + nav + ' kishi navbatda' : '');
   var hot = el('hot'); if (s.qolgan > 0 && nav >= s.qolgan) { hot.textContent = 'Bo\'sh joydan ko\'p odam navbatda: joyni birinchi predoplata qilganlar oladi.'; hot.classList.remove('hidden'); } else hot.classList.add('hidden');
   el('upd').textContent = 'yangilandi ' + s.yangilandi;
+  var ak = el('aksiya'); if (s.aksiya && s.aksiya.matn) { ak.innerHTML = '<b>' + esc(s.aksiya.matn) + '</b><br>Bu narxga ' + esc(String(s.aksiya.kun)) + ' kun qoldi.'; ak.classList.remove('hidden'); } else ak.classList.add('hidden');
   // umumiy to'r: band joylar ketma-ket bo'yaladi
   var cls = [], off = 0;
   (s.guruhlar || []).forEach(function(g){
@@ -320,7 +323,7 @@ function render(s){
 }
 function renderOpts(){
   if (!state) return;
-  el('opts').innerHTML = (state.guruhlar || []).map(function(g){
+  el('opts').innerHTML = (state.guruhlar || []).filter(function(g){ return !g.toldi; }).map(function(g){
     var left = Math.max(0, g.cap - g.band);
     return '<div class="opt' + (chosen === g.nomi ? ' sel' : '') + '" data-g="' + esc(g.nomi) + '"><div class="l"><span class="r"></span><div><div class="gname">' + esc(g.nomi) + '</div>' + (g.navbatda ? '<div class="gsub">' + g.navbatda + ' kishi navbatda</div>' : '') + '</div></div><div class="' + (left ? 'left' : 'full') + '">' + (left ? left + ' ta joy' : 'zaxira') + '</div></div>';
   }).join('');
