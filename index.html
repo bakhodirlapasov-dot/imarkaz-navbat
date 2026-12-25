@@ -322,9 +322,16 @@ function render(s){
   renderMine();
   refreshButtons();
 }
+function gTur(n){ var x = /\(([^)]*)\)\s*$/.exec(n || ''); return x ? x[1].trim().toLowerCase() : ''; }
 function renderOpts(){
   if (!state) return;
-  el('opts').innerHTML = (state.guruhlar || []).filter(function(g){ return !g.toldi; }).map(function(g){
+  // Bir turdagi guruhga bitta joy: band qilingan turdagi guruhlar formada chiqmaydi
+  var bor = {}, izoh = [];
+  if (!STAFF) (state.men || []).forEach(function(m){ var t = gTur(m.guruh); if (t && m.holat !== 'Bekor qilindi' && !bor[t]) { bor[t] = 1; izoh.push(m.guruh + ' (kod ' + m.kod + ')'); } });
+  var ro = (state.guruhlar || []).filter(function(g){ return !g.toldi && !bor[gTur(g.nomi)]; });
+  if (chosen && !ro.some(function(g){ return g.nomi === chosen; })) chosen = '';
+  var bosh = izoh.length ? '<div class="note" style="margin-bottom:10px">Siz ' + esc(izoh.join(', ')) + ' guruhiga yozilgansiz. Bu turdagi guruhga faqat bitta joy band qilinadi, shuning uchun ' + (ro.length ? 'quyida faqat boshqa turdagi guruhlar.' : 'yangi guruh qolmadi. Vaqtni o\'zgartirish uchun menejerga yozing.') + '</div>' : '';
+  el('opts').innerHTML = bosh + ro.map(function(g){
     var left = Math.max(0, g.cap - g.band);
     return '<div class="opt' + (chosen === g.nomi ? ' sel' : '') + '" data-g="' + esc(g.nomi) + '"><div class="l"><span class="r"></span><div><div class="gname">' + esc(g.nomi) + '</div>' + (g.navbatda ? '<div class="gsub">' + g.navbatda + ' kishi navbatda</div>' : '') + '</div></div><div class="' + (left ? 'left' : 'full') + '">' + (left ? left + ' ta joy' : 'zaxira') + '</div></div>';
   }).join('');
