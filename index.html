@@ -223,6 +223,15 @@ function haptic(t){ try { if (inTg && tg.HapticFeedback) { t === 'ok' || t === '
 function toast(m){ var t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 2600); }
 function fmtTel(t){ var d = String(t || '').replace(/\D/g, ''); if (d.length === 12 && d.indexOf('998') === 0) return '+998 ' + d.slice(3,5) + ' ' + d.slice(5,8) + ' ' + d.slice(8,10) + ' ' + d.slice(10); return t || ''; }
 function loadCodes(){ try { return (JSON.parse(localStorage.getItem(KEY) || '[]') || []).filter(function(x){ return /^[A-Z0-9]{4,8}$/.test(x); }).slice(-5); } catch(e){ return []; } }
+var PKEY = 'imarkaz_navbat_profil';
+function loadProf(){ try { var p = JSON.parse(localStorage.getItem(PKEY) || 'null'); return p && typeof p === 'object' ? p : null; } catch(e){ return null; } }
+function saveProf(ism, tel){ try { localStorage.setItem(PKEY, JSON.stringify({ ism: String(ism || '').slice(0, 60), tel: String(tel || '').replace(/\D/g, '').slice(-9) })); } catch(e){} }
+function telFmt9(d){ d = String(d || '').replace(/\D/g, ''); if (d.indexOf('998') === 0 && d.length > 9) d = d.slice(3); d = d.slice(0, 9); return [d.slice(0,2), d.slice(2,5), d.slice(5,7), d.slice(7,9)].filter(Boolean).join(' '); }
+function fillProf(p){
+  if (!p || STAFF) return;
+  if (p.ism && (!el('ism').value || el('ism').getAttribute('data-tg'))) { el('ism').value = p.ism; el('ism').removeAttribute('data-tg'); }
+  if (p.tel && !el('tel').value) el('tel').value = telFmt9(p.tel);
+}
 function addCode(k){ var c = loadCodes().filter(function(x){ return x !== k; }); c.push(k); try { localStorage.setItem(KEY, JSON.stringify(c.slice(-5))); } catch(e){} active = k; }
 
 /* ---- API ---- */
@@ -289,6 +298,10 @@ function seatsHtml(n, taken, mine){ var h = ''; for (var i = 0; i < n; i++) h +=
 function render(s){
   if (!s || s.xato) { if (s && s.xato) toast(s.xato); return; }
   state = s;
+  if (!STAFF) {
+    (s.men || []).forEach(function(m){ var c = loadCodes(); if (m.kod && c.indexOf(m.kod) < 0) { c.push(m.kod); try { localStorage.setItem(KEY, JSON.stringify(c.slice(-5))); } catch(e){} } });
+    if (s.profil) { if (!loadProf()) saveProf(s.profil.ism, s.profil.tel); fillProf(loadProf()); }
+  }
   var tm = function(n){ var m = /(\d{1,2}):(\d{2})/.exec(n || ''); return m ? (+m[1]) * 60 + (+m[2]) : 9999; };
   (s.guruhlar || []).sort(function(a, b){ return tm(a.nomi) - tm(b.nomi); });
   var nav = s.navbatda || 0;
@@ -375,7 +388,10 @@ function renderMine(){
   var men = (state && state.men) || [];
   var m = null; men.forEach(function(x){ if (x.kod === active) m = x; });
   if (!m && men.length) m = men[men.length - 1];
-  el('mineHome').innerHTML = m && !STAFF ? mineCard(m) : '';
+  var faol = men.filter(function(x){ return x.holat !== 'Bekor qilindi'; });
+  var list = faol.length ? faol : (m ? [m] : []);
+  if (m && list.indexOf(m) > 0) { list = list.filter(function(x){ return x !== m; }); list.unshift(m); }
+  el('mineHome').innerHTML = !STAFF && list.length ? (list.length > 1 ? '<div class="muted" style="margin:4px 2px 8px">Sizning bronlaringiz: ' + list.length + ' ta</div>' : '') + list.map(mineCard).join('') : '';
   if (screen === 'done' && !STAFF && m) el('doneBox').innerHTML = '<h1 style="font-size:30px">' + (m.joy ? 'Joyingiz tasdiqlandi' : 'Navbatga yozildingiz') + '</h1>' + mineCard(m);
   (state && state.topilmadi || []).forEach(function(k){ if (k === active) { toast(k + ' kodi topilmadi'); active = ''; } });
 }
@@ -384,11 +400,12 @@ function showMine(k){ addCode(k); go('home'); refresh(); }
 /* ---- Yangilash ---- */
 function refresh(){
   var codes = loadCodes(); if (active && codes.indexOf(active) < 0) codes.push(active);
-  return apiGet({ a: 'holat', k: codes.join(',') }).then(render).catch(function(){ el('upd').textContent = 'aloqa yo\'q, qayta urinilmoqda'; });
+  var q = AUTH && !STAFF ? apiPost({ a: 'holat', kodlar: codes, auth: AUTH }) : apiGet({ a: 'holat', k: codes.join(',') });
+  return q.then(render).catch(function(){ el('upd').textContent = 'aloqa yo\'q, qayta urinilmoqda'; });
 }
 
 /* ---- Yuborish ---- */
-function resetForm(){ el('ism').value = ''; el('tel').value = ''; chosen = ''; el('err').textContent = ''; renderOpts(); }
+function resetForm(){ el('ism').value = ''; el('tel').value = ''; chosen = ''; el('err').textContent = ''; if (!STAFF) fillProf(loadProf()); renderOpts(); }
 function send(){
   if (sending) return;
   var e = el('err'); e.textContent = '';
@@ -408,7 +425,7 @@ function send(){
       var cb = el('copyBtn'); if (cb) cb.onclick = function(){ (navigator.clipboard ? navigator.clipboard.writeText(r.mijozHavola) : Promise.reject()).then(function(){ toast('Nusxalandi'); }).catch(function(){ toast('Havolani bosib turib nusxalang'); }); };
       doneKind = 'band'; render(r); go('done'); loadStaffList();
     } else {
-      addCode(r.yangiKod); go('done'); render(r);
+      saveProf(ism, tel); addCode(r.yangiKod); go('done'); render(r);
       if (r.takror) toast('Siz bu guruhga avval yozilgansiz');
     }
   }).catch(function(){ sending = false; e.textContent = 'Internet aloqasini tekshirib, qayta urinib ko\'ring.'; haptic('error'); refreshButtons(); });
@@ -548,6 +565,7 @@ if (inTg) {
   var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (u && u.first_name) { el('ism').value = (u.first_name + ' ' + (u.last_name || '')).trim(); el('ism').setAttribute('data-tg', '1'); }
 }
+fillProf(loadProf());
 if (REF) { el('ref').value = REF; el('refBox').classList.add('hidden'); }
 el('tel').addEventListener('input', function(){
   var d = this.value.replace(/\D/g, ''); if (d.indexOf('998') === 0 && d.length > 9) d = d.slice(3); d = d.slice(0, 9);
