@@ -24,6 +24,12 @@ h1 em{display:inline-block;font-family:Georgia,"Times New Roman",serif;font-weig
 .lead{color:var(--muted);margin:0 0 18px;font-size:16px}
 .card{background:var(--card);border-radius:var(--r);padding:18px;margin-bottom:12px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
 .stat{display:flex;align-items:baseline;gap:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.kpi{background:var(--bg);border-radius:14px;padding:10px 6px;text-align:center}
+.kpi b{display:block;font-size:30px;font-weight:800;letter-spacing:-1px;line-height:1.1}
+.kpi span{display:block;font-size:11.5px;color:var(--muted);line-height:1.25;margin-top:3px}
+.kpi.free{background:var(--blue2)}.kpi.free b{color:var(--blue)}
+.jami2{font-size:15px;line-height:1.4}
 .big{font-size:56px;font-weight:800;letter-spacing:-2px;line-height:1}
 .stat span{font-size:18px;font-weight:600}
 .seats{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:16px 0 12px}
@@ -102,10 +108,10 @@ label{display:block;font-weight:650;font-size:14px;margin:16px 0 7px}
     <div id="mineHome"></div>
 
     <div class="card">
-      <div class="stat"><div class="big sk" id="qolgan">30</div><span>ta joy qoldi</span></div>
+      <div class="kpis"><div class="kpi"><b class="sk" id="kJami">38</b><span>jami joy</span></div><div class="kpi"><b class="sk" id="kBand">0</b><span>predoplata bilan band</span></div><div class="kpi"><b class="sk" id="kNav">0</b><span>kishi navbatda</span></div><div class="kpi free"><b class="sk" id="qolgan">0</b><span>hech kim navbat olmagan</span></div></div>
       <div class="seats" id="seats"></div>
-      <div class="legend"><span><i style="background:var(--taken)"></i>predoplata qilingan</span><span><i style="background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 7px)"></i>navbatdagilar kutyapti</span><span><i style="background:var(--blue);border-color:var(--blue)"></i>siz</span></div>
-      <div class="muted" id="jami">&nbsp;</div>
+      <div class="legend"><span><i style="background:var(--taken)"></i>predoplata qilingan</span><span><i style="background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 7px)"></i>navbatdagilar kutyapti</span><span><i style="background:transparent;border-color:var(--line)"></i>bo'sh</span><span><i style="background:var(--blue);border-color:var(--blue)"></i>siz</span></div>
+      <div class="jami2" id="jami">&nbsp;</div>
       <div class="hot hidden" id="hot"></div>
     </div>
 
@@ -305,13 +311,11 @@ function render(s){
   var tm = function(n){ var m = /(\d{1,2}):(\d{2})/.exec(n || ''); return m ? (+m[1]) * 60 + (+m[2]) : 9999; };
   (s.guruhlar || []).sort(function(a, b){ return tm(a.nomi) - tm(b.nomi); });
   var nav = s.navbatda || 0;
-  el('qolgan').classList.remove('sk'); el('qolgan').textContent = s.qolgan;
-  el('jami').textContent = s.jami + ' ta joydan ' + s.band + ' tasi predoplata bilan band' + (nav ? ', ' + nav + ' kishi navbatda' : '');
   var hot = el('hot'); if (s.qolgan > 0 && nav >= s.qolgan) { hot.textContent = 'Bo\'sh joydan ko\'p odam navbatda: joyni birinchi predoplata qilganlar oladi.'; hot.classList.remove('hidden'); } else hot.classList.add('hidden');
   el('upd').textContent = 'yangilandi ' + s.yangilandi;
   var ak = el('aksiya'); if (s.aksiya && s.aksiya.matn) { ak.innerHTML = '<b>' + esc(s.aksiya.matn) + '</b><br>Bu narxga ' + esc(String(s.aksiya.kun)) + ' kun qoldi.'; ak.classList.remove('hidden'); } else ak.classList.add('hidden');
   // umumiy to'r: band joylar ketma-ket bo'yaladi
-  var cls = [], off = 0;
+  var cls = [], off = 0, qWant = 0, qFree = 0;
   (s.guruhlar || []).forEach(function(g){
     var b = Math.min(g.band, g.cap), left = Math.max(0, g.cap - b), want = Math.min(g.navbatda || 0, left);
     for (var i = 0; i < g.cap; i++) cls[off + i] = i < b ? ' t' : (i < b + want ? ' q' : '');
@@ -320,8 +324,12 @@ function render(s){
       if (m.joy) cls[off + Math.min(m.joy, g.cap) - 1] = ' me';
       else if (m.navbat && m.navbat <= left) cls[off + b + m.navbat - 1] = ' mq';
     });
-    off += g.cap;
+    off += g.cap; qWant += want; qFree += left - want;
   });
+  ['kJami','kBand','kNav','qolgan'].forEach(function(k){ el(k).classList.remove('sk'); });
+  el('kJami').textContent = s.jami; el('kBand').textContent = s.band; el('kNav').textContent = nav; el('qolgan').textContent = qFree;
+  var ovf = nav - qWant;
+  el('jami').innerHTML = '<b>' + s.jami + ' ta joydan ' + s.band + ' tasi</b> predoplata bilan band. Qolgan <b>' + s.qolgan + ' ta joyga ' + nav + ' kishi</b> navbat olgan' + (ovf > 0 ? ' (' + ovf + ' nafari to\'lgan guruhni kutyapti)' : '') + '. Joy birinchi predoplata qilganga beriladi.' + (qFree > 0 ? ' Hech kim navbat olmagan joy: <b>' + qFree + ' ta</b>.' : ' Barcha bo\'sh joylarga navbat bor.');
   var h = '';
   for (var i = 0; i < s.jami; i++) h += '<i class="seat' + (cls[i] || '') + '"></i>';
   el('seats').innerHTML = h;
